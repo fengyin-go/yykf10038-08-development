@@ -11,7 +11,7 @@ class TestCrossDashboardAPI:
         body = resp.json()
         assert body["ok"] is True
         assert "dashboard" in body
-        assert body["dashboard"]["cross_module_stats"]["active_cross_flows"] == 7
+        assert body["dashboard"]["cross_module_stats"]["active_cross_flows"] == 8
 
     def test_dashboard_returns_valid_structure(self, client: TestClient):
         resp = client.get("/api/cross/dashboard")
@@ -127,11 +127,11 @@ class TestHealthAndOverview:
         assert resp.status_code == 200
         body = resp.json()
         assert body["ok"] is True
-        assert body["modules"] == 20
+        assert body["modules"] == 21
 
     def test_overview(self, client: TestClient):
         resp = client.get("/api/overview")
         assert resp.status_code == 200
         body = resp.json()
         assert len(body["cards"]) == 4
-        assert len(body["modules"]) == 20
+        assert len(body["modules"]) == 21

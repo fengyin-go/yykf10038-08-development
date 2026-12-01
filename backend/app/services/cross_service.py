@@ -8,11 +8,13 @@
 5. 防火监测 → 巡护路线（防火区域对应巡护路线）
 6. 疫病监测 → 突发事件（疫病预警触发应急响应）
 7. 年度报告 → 多模块汇总（报告汇总巡护/观测/疫病/事件/资金数据）
+8. 培训管理 → 装备管理（负重考核级别决定装备准用与交付核销）
 """
 from __future__ import annotations
 
 from typing import Any
 
+from app.services.training import TrainingService, parse_weight
 from app.store import store
 
 
@@ -168,6 +170,132 @@ def report_cross_summary(report_id: int) -> tuple[dict[str, Any], str]:
     return summary, f"年度报告「{report.get('报告年份')}」跨模块汇总完成"
 
 
+def review_member_load_limit(
+    record_id: int, new_limit: Any, note: str = ""
+) -> tuple[dict[str, Any] | None, str]:
+    """培训班复核队员负重级别：生成接续考核记录，原记录保留原级别可查。"""
+    return TrainingService().review_load_limit(record_id, new_limit, note)
+
+
+def member_load_qualification(member_id: str) -> tuple[dict[str, Any] | None, str]:
+    """培训管理核对：队员本人负重资格、实际交付结果与复核后需收回的装备。"""
+    member_id = str(member_id or "").strip()
+    training = TrainingService()
+    history = training.assessment_history(member_id)
+    if not history:
+        return None, f"队员{member_id}没有任何培训考核记录"
+    valid = training.valid_assessment(member_id)
+    current_limit = parse_weight(valid.get("负重上限公斤")) if valid else None
+    applications = [
+        row for row in store.rows("equipment")
+        if str(row.get("领用人编号") or "").strip() == member_id
+    ]
+    receipts = [
+        row for row in store.rows("load_receipt")
+        if str(row.get("领用人编号") or "").strip() == member_id
+    ]
+    delivered = [row for row in applications if row.get("status") == "已交付"]
+    pending = [row for row in applications if row.get("status") == "已批准待领"]
+    recall: list[dict[str, Any]] = []
+    if current_limit is not None:
+        for row in delivered:
+            weight = parse_weight(row.get("单套重量公斤"))
+            if weight is not None and weight > current_limit:
+                recall.append(row)
+    name = (valid or history[-1]).get("队员姓名") or member_id
+    result = {
+        "队员编号": member_id,
+        "队员姓名": name,
+        "当前负重上限公斤": current_limit,
+        "当前有效考核": valid,
+        "考核历史": history,
+        "交付记录": delivered,
+        "待交付申请": pending,
+        "回执记录": receipts,
+        "复核后需收回": recall,
+    }
+    return result, (
+        f"队员{name}（{member_id}）：当前上限{current_limit}公斤，"
+        f"已交付{len(delivered)}件，复核后需收回{len(recall)}件"
+    )
+
+
+def unit_handover(unit_no: str) -> tuple[dict[str, Any] | None, str]:
+    """接班人核查：凭库存编号查清实物交给了谁、哪份申请还要配货。"""
+    unit_no = str(unit_no or "").strip()
+    applications = [
+        row for row in store.rows("equipment")
+        if str(row.get("库存编号") or "").strip() == unit_no
+    ]
+    if not applications:
+        return None, f"库存单元{unit_no}没有任何领单"
+    receipts = [
+        row for row in store.rows("load_receipt")
+        if str(row.get("库存编号") or "").strip() == unit_no
+    ]
+    delivered = next((row for row in applications if row.get("status") == "已交付"), None)
+    waiting = [row for row in applications if row.get("status") == "已批准待领"]
+    receiver = None
+    if delivered is not None:
+        receiver = {
+            "领用人编号": delivered.get("领用人编号"),
+            "配备人员": delivered.get("配备人员"),
+            "领用日期": delivered.get("领用日期"),
+        }
+    result = {
+        "库存编号": unit_no,
+        "领单": applications,
+        "回执": receipts,
+        "实物交给了谁": receiver,
+        "还要配货的申请": waiting,
+    }
+    if delivered is not None:
+        message = (
+            f"库存单元{unit_no}已交付{delivered.get('配备人员')}"
+            f"（{delivered.get('领用人编号')}），另有{len(waiting)}份申请还要配货"
+        )
+    else:
+        message = f"库存单元{unit_no}尚未交付，{len(waiting)}份申请等待配货"
+    return result, message
+
+
+def load_qualification_watch() -> list[dict[str, Any]]:
+    """培训考核 → 装备配备 联动值守：逐队员汇总资格、交付与收回情况。"""
+    training = TrainingService()
+    member_ids = sorted({
+        str(row.get("队员编号") or "").strip()
+        for row in store.rows("training")
+        if str(row.get("队员编号") or "").strip() not in ("", "—")
+    })
+    watch: list[dict[str, Any]] = []
+    for member_id in member_ids:
+        history = training.assessment_history(member_id)
+        valid = training.valid_assessment(member_id)
+        limit = parse_weight(valid.get("负重上限公斤")) if valid else None
+        applications = [
+            row for row in store.rows("equipment")
+            if str(row.get("领用人编号") or "").strip() == member_id
+        ]
+        delivered = [row for row in applications if row.get("status") == "已交付"]
+        recall = [
+            row for row in delivered
+            if limit is not None
+            and (parse_weight(row.get("单套重量公斤")) or 0) > limit
+        ]
+        name = (valid or (history[-1] if history else {})).get("队员姓名") or member_id
+        watch.append({
+            "member_id": member_id,
+            "member_name": name,
+            "current_limit": limit,
+            "delivered": len(delivered),
+            "pending_delivery": sum(
+                1 for row in applications if row.get("status") == "已批准待领"
+            ),
+            "recall_needed": len(recall),
+        })
+    return watch
+
+
 def cross_dashboard() -> dict[str, Any]:
     """全局跨模块联动看板：展示各模块间的关联健康状况。
 
@@ -250,6 +378,7 @@ def cross_dashboard() -> dict[str, Any]:
         },
         "disease_incident_triggers": disease_incident_links,
         "camera_production": camera_yield,
+        "load_qualification_watch": load_qualification_watch(),
         "cross_module_stats": {
             "total_cross_links": (
                 sum(r["linked_observations"] for r in route_obs_density)
@@ -257,7 +386,7 @@ def cross_dashboard() -> dict[str, Any]:
                 + obs_with_sample_count
                 + sum(d["triggered_incidents"] for d in disease_incident_links)
             ),
-            "modules_with_cross_behavior": 7,
-            "active_cross_flows": 7,
+            "modules_with_cross_behavior": 8,
+            "active_cross_flows": 8,
         },
     }

@@ -184,7 +184,7 @@ class TestCrossDashboard:
         dash = cross_dashboard()
         stats = dash["cross_module_stats"]
         assert stats["total_cross_links"] > 0
-        assert stats["active_cross_flows"] == 7
+        assert stats["active_cross_flows"] == 8
 
     def test_dashboard_disease_triggers(self):
         dash = cross_dashboard()

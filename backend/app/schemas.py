@@ -29,3 +29,10 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class ReviewLoadPayload(BaseModel):
+    """负重级别复核请求：培训班给出复核后的负重上限（公斤）。"""
+
+    new_limit: float = Field(..., description="复核后的负重上限（公斤）")
+    note: str | None = None

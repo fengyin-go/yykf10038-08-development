@@ -11,6 +11,7 @@ from app.services.sample import SampleService
 from app.services.incident import IncidentService
 from app.services.community import CommunityService
 from app.services.equipment import EquipmentService
+from app.services.load_receipt import LoadReceiptService
 from app.services.training import TrainingService
 from app.services.meteorology import MeteorologyService
 from app.services.fire_prevention import FirePreventionService
@@ -33,6 +34,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "incident": IncidentService(),
     "community": CommunityService(),
     "equipment": EquipmentService(),
+    "load_receipt": LoadReceiptService(),
     "training": TrainingService(),
     "meteorology": MeteorologyService(),
     "fire_prevention": FirePreventionService(),

@@ -109,6 +109,33 @@
           </tbody>
         </table>
       </section>
+
+      <!-- 培训考核 → 装备配备 负重准用联动 -->
+      <section class="cross-section" v-if="dashboard.load_qualification_watch?.length">
+        <h3>培训考核 → 装备配备 负重准用联动</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>队员编号</th>
+              <th>姓名</th>
+              <th>当前负重上限(公斤)</th>
+              <th>已交付装备</th>
+              <th>待交付申请</th>
+              <th>复核后需收回</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in dashboard.load_qualification_watch" :key="item.member_id">
+              <td>{{ item.member_id }}</td>
+              <td>{{ item.member_name }}</td>
+              <td>{{ item.current_limit ?? '—' }}</td>
+              <td>{{ item.delivered }}</td>
+              <td>{{ item.pending_delivery }}</td>
+              <td>{{ item.recall_needed }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
     </template>
   </section>
 </template>
